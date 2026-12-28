@@ -52,14 +52,30 @@ Java_com_aimessenger_app_NativeLlamaLanguageModel_nativeGenerate(
     const llama_vocab *vocab = llama_model_get_vocab(model);
     const int maxOutput = std::clamp(static_cast<int>(maxTokensValue), 1, 256);
     const int contextSize = static_cast<int>(llama_n_ctx(ctx));
-    std::vector<llama_token> tokens(std::max<size_t>(static_cast<size_t>(contextSize) * 2, prompt.size() + 8));
-    int32_t tokenCount = llama_tokenize(vocab, prompt.c_str(),
-        static_cast<int32_t>(prompt.size()), tokens.data(),
+
+    // Let the GGUF model's own chat template wrap the message when available.
+    std::string inferencePrompt = prompt;
+    std::vector<char> formatted(std::max<size_t>(4096, prompt.size() * 2 + 1024));
+    llama_chat_message chatMessage = {"user", prompt.c_str()};
+    int32_t formattedSize = llama_chat_apply_template(nullptr, &chatMessage, 1, true,
+        formatted.data(), static_cast<int32_t>(formatted.size()));
+    if (formattedSize > 0) {
+        if (static_cast<size_t>(formattedSize) > formatted.size()) {
+            formatted.resize(static_cast<size_t>(formattedSize) + 1);
+            formattedSize = llama_chat_apply_template(nullptr, &chatMessage, 1, true,
+                formatted.data(), static_cast<int32_t>(formatted.size()));
+        }
+        if (formattedSize > 0) inferencePrompt.assign(formatted.data(), static_cast<size_t>(formattedSize));
+    }
+
+    std::vector<llama_token> tokens(std::max<size_t>(static_cast<size_t>(contextSize) * 2, inferencePrompt.size() + 8));
+    int32_t tokenCount = llama_tokenize(vocab, inferencePrompt.c_str(),
+        static_cast<int32_t>(inferencePrompt.size()), tokens.data(),
         static_cast<int32_t>(tokens.size()), true, true);
 
     if (tokenCount < 0) {
         tokens.resize(static_cast<size_t>(-tokenCount));
-        tokenCount = llama_tokenize(vocab, prompt.c_str(), static_cast<int32_t>(prompt.size()),
+        tokenCount = llama_tokenize(vocab, inferencePrompt.c_str(), static_cast<int32_t>(inferencePrompt.size()),
             tokens.data(), static_cast<int32_t>(tokens.size()), true, true);
     }
     if (tokenCount < 0) {
