@@ -2,11 +2,16 @@ package com.aimessenger.app
 
 import android.content.Context
 import androidx.room.*
+import androidx.room.Fts4
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Entity(tableName = "messages", indices = [Index("contactId"), Index("timestamp"), Index(value = ["contactId", "timestamp"])])
 data class StoredMessage(@PrimaryKey val id: String, val contactId: String, val body: String, val fromUser: Boolean, val timestamp: Long, val deliveryState: String = "SENT")
+
+@Fts4(tokenizer = FtsOptions.TOKENIZER_UNICODE61)
+@Entity(tableName = "messages_fts")
+data class MessageFts(val body: String, val contactId: String)
 
 @Entity(tableName = "character_profiles")
 data class CharacterProfile(@PrimaryKey val contactId: String, val displayName: String, val personality: String, val relationshipNotes: String = "", val createdAt: Long = System.currentTimeMillis())
@@ -49,7 +54,7 @@ interface MemoryDao {
     @Query("DELETE FROM messages WHERE contactId = :contactId") suspend fun deleteTranscript(contactId: String)
 }
 
-@Database(entities = [StoredMessage::class, CharacterProfile::class, MemoryFact::class, LongTermMemory::class], version = 3, exportSchema = false)
+@Database(entities = [StoredMessage::class, MessageFts::class, CharacterProfile::class, MemoryFact::class, LongTermMemory::class], version = 3, exportSchema = false)
 abstract class AIMemoryDatabase : RoomDatabase() {
     abstract fun memoryDao(): MemoryDao
     companion object {
