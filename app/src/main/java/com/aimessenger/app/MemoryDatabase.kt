@@ -31,6 +31,7 @@ data class LongTermMemory(
 @Dao
 interface MemoryDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun insertMessage(message: StoredMessage)
+    @Query("INSERT OR REPLACE INTO messages_fts(docid, body, contactId) SELECT rowid, body, contactId FROM messages WHERE id = :messageId") suspend fun indexMessage(messageId: String)
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun insertMessages(messages: List<StoredMessage>)
     @Query("SELECT * FROM messages WHERE contactId = :contactId ORDER BY timestamp ASC") suspend fun getFullTranscript(contactId: String): List<StoredMessage>
     @Query("SELECT * FROM messages WHERE contactId = :contactId ORDER BY timestamp DESC LIMIT :limit") suspend fun getRecentMessages(contactId: String, limit: Int): List<StoredMessage>
