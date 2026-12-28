@@ -14,9 +14,10 @@ android {
         applicationId = "com.aimessenger.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1.0"
-        ndk { abiFilters += listOf("arm64-v8a") }
+        versionCode = 2
+        versionName = "0.1.1"
+        // Support both 64-bit and 32-bit ARM Android devices.
+        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
         externalNativeBuild { cmake { cppFlags += listOf("-std=c++17") } }
     }
 
