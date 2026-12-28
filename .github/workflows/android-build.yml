@@ -21,12 +21,14 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      - name: Install Android NDK and CMake
+        run: sdkmanager "ndk;27.2.12479018" "cmake;3.22.1"
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
       - name: Build debug APK
-        run: gradle --no-daemon :app:assembleDebug
+        run: gradle --no-daemon --max-workers=2 :app:assembleDebug
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:
