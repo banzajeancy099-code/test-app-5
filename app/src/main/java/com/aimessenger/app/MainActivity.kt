@@ -20,6 +20,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Call
+import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Send
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -68,7 +69,10 @@ fun AIMessengerApp(context: Context) {
     val db = remember { AIMemoryDatabase.get(context) }
     val memory = remember { CharacterMemory(db.memoryDao()) }
     val engine = remember { LocalConversationEngine(memory, ModelNotInstalled()) }
+    val modelStore = remember { GgufModelStore(context) }
     val scope = rememberCoroutineScope()
+    var modelStatus by remember { mutableStateOf(modelStore.modelSizeLabel()) }
+    var modelImporting by remember { mutableStateOf(false) }
 
     var contacts by remember { mutableStateOf(loadContacts(prefs)) }
     var selected by remember { mutableStateOf<Contact?>(null) }
@@ -79,6 +83,22 @@ fun AIMessengerApp(context: Context) {
     var callDialog by remember { mutableStateOf(false) }
     var loading by remember { mutableStateOf(false) }
     var pendingPhoto by remember { mutableStateOf("") }
+
+    val modelPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+        if (uri != null) {
+            modelImporting = true
+            scope.launch {
+                try {
+                    modelStore.import(context, uri)
+                    modelStatus = modelStore.modelSizeLabel() + " · runtime à connecter"
+                } catch (error: Exception) {
+                    modelStatus = error.message ?: "Échec de l’importation GGUF"
+                } finally {
+                    modelImporting = false
+                }
+            }
+        }
+    }
 
     val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri != null) {
@@ -114,11 +134,14 @@ fun AIMessengerApp(context: Context) {
                             title = {
                                 Column {
                                     Text("AI Messenger", fontWeight = FontWeight.Bold)
-                                    Text("Tes personnages, tes conversations",
-                                        style = MaterialTheme.typography.labelSmall)
+                                    Text(if (modelImporting) "Importation du modèle…" else modelStatus,
+                                        style = MaterialTheme.typography.labelSmall, maxLines = 1)
                                 }
                             },
                             actions = {
+                                IconButton(onClick = { modelPicker.launch(arrayOf("*/*")) }, enabled = !modelImporting) {
+                                    Icon(Icons.Default.FolderOpen, contentDescription = "Importer un modèle GGUF")
+                                }
                                 IconButton(onClick = { creating = true }) {
                                     Icon(Icons.Default.Add, contentDescription = "Créer un contact")
                                 }
@@ -214,7 +237,7 @@ fun AIMessengerApp(context: Context) {
                                     style = MaterialTheme.typography.labelSmall)
                             }
                         }
-                        Text("Mode provisoire : le modèle IA local complet n'est pas encore installé.",
+                        Text("Fichier : $modelStatus. Le moteur natif GGUF reste à intégrer ; aucune inférence IA réelle n'est encore exécutée.",
                             Modifier.fillMaxWidth().padding(10.dp),
                             color = MaterialTheme.colorScheme.tertiary,
                             style = MaterialTheme.typography.bodySmall)
