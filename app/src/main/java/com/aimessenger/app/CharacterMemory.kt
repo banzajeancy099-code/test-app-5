@@ -15,7 +15,7 @@ class CharacterMemory(private val dao: MemoryDao) {
 
     suspend fun fullHistory(contactId: String): List<StoredMessage> = dao.getFullTranscript(contactId)
     suspend fun recentHistory(contactId: String, limit: Int = 100): List<StoredMessage> =
-        dao.getHistoryPage(contactId, limit.coerceIn(1, 200))
+        dao.getHistoryPage(contactId, limit.coerceIn(1, 200)).asReversed()
     suspend fun longTermMemoryCount(contactId: String): Int = dao.longTermMemoryCount(contactId)
 
     /** Latest explicit statement revises an active memory while preserving its old version. */
