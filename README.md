@@ -1,4 +1,4 @@
-# AI Messenger
+ # AI Messenger
 
 Application Android native en Kotlin + Jetpack Compose : messagerie fictive hors ligne avec contacts personnalisables et mémoire locale persistante par contact.
 
@@ -22,3 +22,5 @@ Application Android native en Kotlin + Jetpack Compose : messagerie fictive hors
 ## Confidentialité et sécurité
 
 Les conversations sont stockées dans la base locale de l'application. Aucune clé API ni aucun secret ne doit être ajouté au dépôt. La compilation et les tests sur appareil ne sont pas encore certifiés.
+
+AI Messenger
