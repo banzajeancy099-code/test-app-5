@@ -5,7 +5,7 @@ Application Android native en Kotlin + Jetpack Compose : messagerie fictive hors
 ## Inclus dans cette base
 
 - Création de contacts avec nom et personnalité.
-- Sélection d'une photo de contact (son affichage final reste à intégrer).
+- Sélection, accès persistant et affichage de la photo de chaque contact.
 - Écran de conversation et envoi de messages.
 - Historique complet conservé localement dans Room, sans suppression automatique.
 - Mémoire isolée par personnage : profil, faits importants et récupération d'anciens échanges pertinents.
@@ -15,7 +15,7 @@ Application Android native en Kotlin + Jetpack Compose : messagerie fictive hors
 
 - Intégration d'un vrai modèle local GGUF avec runtime llama.cpp/JNI. Pour l'instant, le moteur utilise des réponses provisoires à règles simples.
 - Discussions spontanées entre personnages et initiatives autonomes de messages/appels simulés.
-- Affichage et persistance durable des photos.
+- Gestion avancée des profils et des photos.
 - États en ligne/hors ligne, saisie et accusés de lecture plus complets.
 - Tests de compilation et validation sur téléphone Android.
 
