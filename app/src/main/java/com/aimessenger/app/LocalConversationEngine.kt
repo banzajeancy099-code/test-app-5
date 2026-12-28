@@ -36,7 +36,7 @@ class LocalConversationEngine(
             Réponds uniquement avec le message.
         """.trimIndent()
         val generated = model.isModelReady()
-        val reply = if (generated) model.generate(prompt, maxTokens = 256).trim()
+        val reply = if (generated) model.generate(prompt, maxTokens = LowRamProfile.MAX_OUTPUT_TOKENS).trim()
             .ifBlank { fallback(text, mood) } else fallback(text, mood)
         memory.record(contactId, reply, false)
         return ConversationReply(reply, updateMood(mood, text), generated)
