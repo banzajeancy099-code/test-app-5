@@ -68,8 +68,9 @@ fun AIMessengerApp(context: Context) {
     val prefs = remember { context.getSharedPreferences("ai_messenger", Context.MODE_PRIVATE) }
     val db = remember { AIMemoryDatabase.get(context) }
     val memory = remember { CharacterMemory(db.memoryDao()) }
-    val engine = remember { LocalConversationEngine(memory, ModelNotInstalled()) }
     val modelStore = remember { GgufModelStore(context) }
+    val localModel = remember { NativeLlamaLanguageModel(modelStore) }
+    val engine = remember { LocalConversationEngine(memory, localModel) }
     val scope = rememberCoroutineScope()
     var modelStatus by remember { mutableStateOf(modelStore.modelSizeLabel()) }
     var modelImporting by remember { mutableStateOf(false) }
@@ -90,7 +91,7 @@ fun AIMessengerApp(context: Context) {
             scope.launch {
                 try {
                     modelStore.import(context, uri)
-                    modelStatus = modelStore.modelSizeLabel() + " · runtime à connecter"
+                    modelStatus = modelStore.modelSizeLabel() + " · moteur local prêt"
                 } catch (error: Exception) {
                     modelStatus = error.message ?: "Échec de l’importation GGUF"
                 } finally {
@@ -237,7 +238,7 @@ fun AIMessengerApp(context: Context) {
                                     style = MaterialTheme.typography.labelSmall)
                             }
                         }
-                        Text("Fichier : $modelStatus. Le moteur natif GGUF reste à intégrer ; aucune inférence IA réelle n'est encore exécutée.",
+                        Text("Fichier : $modelStatus. Le modèle est chargé uniquement pendant la génération puis libéré.",
                             Modifier.fillMaxWidth().padding(10.dp),
                             color = MaterialTheme.colorScheme.tertiary,
                             style = MaterialTheme.typography.bodySmall)
