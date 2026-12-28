@@ -9,6 +9,7 @@ class CharacterMemory(private val dao: MemoryDao) {
     suspend fun record(contactId: String, text: String, fromUser: Boolean, timestamp: Long = System.currentTimeMillis()): StoredMessage {
         val row = StoredMessage(UUID.randomUUID().toString(), contactId, text, fromUser, timestamp)
         dao.insertMessage(row)
+        dao.indexMessage(row.id)
         if (fromUser) extractMemories(contactId, row)
         return row
     }
