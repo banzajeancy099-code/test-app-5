@@ -75,7 +75,6 @@ abstract class AIMemoryDatabase : RoomDatabase() {
                 db.execSQL("CREATE INDEX IF NOT EXISTS index_long_term_memories_contactId_isActive ON long_term_memories(contactId, isActive)")
                 db.execSQL("CREATE VIRTUAL TABLE IF NOT EXISTS messages_fts USING fts4(body, contactId, tokenize=unicode61)")
                 db.execSQL("INSERT INTO messages_fts(docid, body, contactId) SELECT rowid, body, contactId FROM messages")
-                db.execSQL("CREATE TRIGGER IF NOT EXISTS messages_ai AFTER INSERT ON messages BEGIN INSERT INTO messages_fts(docid, body, contactId) VALUES (new.rowid, new.body, new.contactId); END")
                 db.execSQL("CREATE TRIGGER IF NOT EXISTS messages_ad AFTER DELETE ON messages BEGIN DELETE FROM messages_fts WHERE docid = old.rowid; END")
                 db.execSQL("CREATE TRIGGER IF NOT EXISTS messages_au AFTER UPDATE OF body, contactId ON messages BEGIN DELETE FROM messages_fts WHERE docid = old.rowid; INSERT INTO messages_fts(docid, body, contactId) VALUES (new.rowid, new.body, new.contactId); END")
             }
