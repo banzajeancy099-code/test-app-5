@@ -67,12 +67,12 @@ class CharacterMemory(private val dao: MemoryDao) {
                 appendLine("SOUVENIR [${it.category}; importance ${it.importance}]: ${it.content}")
             }
         }
-        val old = relevant.sortedBy { it.timestamp }.joinToString("\\n") { render(it) }
-        val latest = recent.asReversed().joinToString("\\n") { render(it) }
+        val old = relevant.sortedBy { it.timestamp }.joinToString("\n") { render(it) }
+        val latest = recent.asReversed().joinToString("\n") { render(it) }
         // Preserve identity and durable memories first; older dialogue yields space first.
         val fixed = (identity + durable).take(maxChars)
         val remaining = (maxChars - fixed.length).coerceAtLeast(0)
-        val dialogue = listOf(old, latest).filter { it.isNotBlank() }.joinToString("\\n")
+        val dialogue = listOf(old, latest).filter { it.isNotBlank() }.joinToString("\n")
         return if (remaining == 0) fixed else fixed + "\\n" + dialogue.take(remaining)
     }
 
