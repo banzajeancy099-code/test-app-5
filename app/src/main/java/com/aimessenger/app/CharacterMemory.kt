@@ -26,10 +26,11 @@ class CharacterMemory(private val dao: MemoryDao) {
         dao.getHistoryPage(contactId, limit.coerceIn(1, 200)).asReversed()
 
     suspend fun buildContext(contactId: String, currentUserMessage: String,
-                             recentLimit: Int = 12, relevantLimit: Int = 8,
-                             maxChars: Int = 10_000): String {
+                             recentLimit: Int = LowRamProfile.RECENT_MESSAGES,
+                             relevantLimit: Int = LowRamProfile.RELEVANT_OLD_MESSAGES,
+                             maxChars: Int = LowRamProfile.MAX_PROMPT_CHARS): String {
         val profile = dao.getProfile(contactId)
-        val facts = dao.getImportantFacts(contactId, 20)
+        val facts = dao.getImportantFacts(contactId, LowRamProfile.IMPORTANT_FACTS)
         val terms = currentUserMessage.lowercase(Locale.ROOT)
             .split(Regex("[^\\p{L}\\p{N}]+"))
             .filter { it.length >= 4 }.distinct().take(6)
