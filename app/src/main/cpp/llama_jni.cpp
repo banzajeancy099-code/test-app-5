@@ -2,7 +2,10 @@
 #include <string>
 #include <vector>
 #include <algorithm>
+#include <mutex>
 #include "llama.h"
+
+static std::once_flag backendInitFlag;
 
 static std::string jstringToString(JNIEnv *env, jstring value) {
     if (!value) return {};
@@ -23,13 +26,12 @@ Java_com_aimessenger_app_NativeLlamaLanguageModel_nativeGenerate(
         return env->NewStringUTF("Le modèle ou le prompt est vide.");
     }
 
-    llama_backend_init();
+    std::call_once(backendInitFlag, []() { llama_backend_init(); });
     llama_model_params modelParams = llama_model_default_params();
     modelParams.n_gpu_layers = 0;
     modelParams.load_mode = LLAMA_LOAD_MODE_MMAP;
     llama_model *model = llama_model_load_from_file(modelPath.c_str(), modelParams);
     if (!model) {
-        llama_backend_free();
         return env->NewStringUTF("Impossible de charger le modèle GGUF.");
     }
 
@@ -43,26 +45,35 @@ Java_com_aimessenger_app_NativeLlamaLanguageModel_nativeGenerate(
     llama_context *ctx = llama_init_from_model(model, contextParams);
     if (!ctx) {
         llama_model_free(model);
-        llama_backend_free();
-        return env->NewStringUTF("Impossible d'initialiser le contexte du modèle.");
+            return env->NewStringUTF("Impossible d'initialiser le contexte du modèle.");
     }
 
     std::string output;
     const llama_vocab *vocab = llama_model_get_vocab(model);
     const int maxOutput = std::clamp(static_cast<int>(maxTokensValue), 1, 256);
     const int contextSize = static_cast<int>(llama_n_ctx(ctx));
-    std::vector<llama_token> tokens(static_cast<size_t>(contextSize));
+    std::vector<llama_token> tokens(std::max<size_t>(static_cast<size_t>(contextSize) * 2, prompt.size() + 8));
     int32_t tokenCount = llama_tokenize(vocab, prompt.c_str(),
         static_cast<int32_t>(prompt.size()), tokens.data(),
         static_cast<int32_t>(tokens.size()), true, true);
 
     if (tokenCount < 0) {
-        output = "Le contexte dépasse la capacité du modèle. Réduisez les souvenirs injectés.";
+        tokens.resize(static_cast<size_t>(-tokenCount));
+        tokenCount = llama_tokenize(vocab, prompt.c_str(), static_cast<int32_t>(prompt.size()),
+            tokens.data(), static_cast<int32_t>(tokens.size()), true, true);
+    }
+    if (tokenCount < 0) {
+        output = "Le prompt ne peut pas être tokenisé.";
     } else {
         tokens.resize(static_cast<size_t>(tokenCount));
         const int allowedPrompt = std::max(1, contextSize - maxOutput);
         if (static_cast<int>(tokens.size()) > allowedPrompt) {
-            tokens.erase(tokens.begin(), tokens.begin() + (tokens.size() - allowedPrompt));
+            const size_t keepHead = static_cast<size_t>(allowedPrompt / 4);
+            const size_t keepTail = static_cast<size_t>(allowedPrompt) - keepHead;
+            std::vector<llama_token> trimmed;
+            trimmed.insert(trimmed.end(), tokens.begin(), tokens.begin() + keepHead);
+            trimmed.insert(trimmed.end(), tokens.end() - keepTail, tokens.end());
+            tokens.swap(trimmed);
         }
 
         bool failed = false;
