@@ -72,7 +72,7 @@ fun AIMessengerApp(context: Context) {
     val localModel = remember { NativeLlamaLanguageModel(modelStore) }
     val engine = remember { LocalConversationEngine(memory, localModel) }
     val scope = rememberCoroutineScope()
-    var modelStatus by remember { mutableStateOf(modelStore.modelSizeLabel()) }
+    var modelStatus by remember { mutableStateOf(modelStore.modelSizeLabel() + if (localModel.isModelReady()) " · moteur prêt" else "") }
     var modelImporting by remember { mutableStateOf(false) }
 
     var contacts by remember { mutableStateOf(loadContacts(prefs)) }
@@ -91,7 +91,7 @@ fun AIMessengerApp(context: Context) {
             scope.launch {
                 try {
                     modelStore.import(context, uri)
-                    modelStatus = modelStore.modelSizeLabel() + " · moteur local prêt"
+                    modelStatus = modelStore.modelSizeLabel() + if (localModel.isModelReady()) " · moteur prêt" else " · runtime natif indisponible"
                 } catch (error: Exception) {
                     modelStatus = error.message ?: "Échec de l’importation GGUF"
                 } finally {
@@ -238,7 +238,7 @@ fun AIMessengerApp(context: Context) {
                                     style = MaterialTheme.typography.labelSmall)
                             }
                         }
-                        Text("Fichier : $modelStatus. Le modèle est chargé uniquement pendant la génération puis libéré.",
+                        Text("Fichier : $modelStatus. Si le moteur est disponible, le modèle est chargé pour répondre puis libéré.",
                             Modifier.fillMaxWidth().padding(10.dp),
                             color = MaterialTheme.colorScheme.tertiary,
                             style = MaterialTheme.typography.bodySmall)
