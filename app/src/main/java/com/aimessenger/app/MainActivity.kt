@@ -7,6 +7,8 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import coil.compose.AsyncImage
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -78,8 +80,15 @@ fun AIMessengerApp(context: Context) {
     var loading by remember { mutableStateOf(false) }
     var pendingPhoto by remember { mutableStateOf("") }
 
-    val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
-        if (uri != null) pendingPhoto = uri.toString()
+    val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+        if (uri != null) {
+            try {
+                context.contentResolver.takePersistableUriPermission(
+                    uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION
+                )
+            } catch (_: SecurityException) { }
+            pendingPhoto = uri.toString()
+        }
     }
 
     suspend fun refresh(contact: Contact) {
@@ -222,7 +231,7 @@ fun AIMessengerApp(context: Context) {
             if (creating) {
                 CreateContactDialog(
                     onDismiss = { creating = false },
-                    onPickPhoto = { photoPicker.launch("image/*") },
+                    onPickPhoto = { photoPicker.launch(arrayOf("image/*")) },
                     photoSelected = pendingPhoto.isNotBlank()
                 ) { name, personality ->
                     val contact = Contact(UUID.randomUUID().toString(), name,
@@ -265,7 +274,16 @@ fun ContactRow(contact: Contact, onClick: () -> Unit) {
         Box(Modifier.size(50.dp).clip(CircleShape)
             .background(MaterialTheme.colorScheme.primaryContainer),
             contentAlignment = Alignment.Center) {
-            Text(contact.name.take(1).uppercase(), style = MaterialTheme.typography.titleLarge)
+            if (contact.photoUri.isNotBlank()) {
+                AsyncImage(
+                    model = contact.photoUri,
+                    contentDescription = "Photo de ${contact.name}",
+                    modifier = Modifier.fillMaxSize().clip(CircleShape),
+                    contentScale = ContentScale.Crop
+                )
+            } else {
+                Text(contact.name.take(1).uppercase(), style = MaterialTheme.typography.titleLarge)
+            }
         }
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
