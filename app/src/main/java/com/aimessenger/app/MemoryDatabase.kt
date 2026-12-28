@@ -2,6 +2,8 @@ package com.aimessenger.app
 
 import android.content.Context
 import androidx.room.*
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Entity(tableName = "messages", indices = [Index("contactId"), Index("timestamp"), Index(value = ["contactId", "timestamp"])])
 data class StoredMessage(@PrimaryKey val id: String, val contactId: String, val body: String, val fromUser: Boolean, val timestamp: Long, val deliveryState: String = "SENT")
