@@ -45,7 +45,7 @@ Java_com_aimessenger_app_NativeLlamaLanguageModel_nativeGenerate(
     llama_context *ctx = llama_init_from_model(model, contextParams);
     if (!ctx) {
         llama_model_free(model);
-            return env->NewStringUTF("Impossible d'initialiser le contexte du modèle.");
+        return env->NewStringUTF("Impossible d'initialiser le contexte du modèle.");
     }
 
     std::string output;
@@ -111,6 +111,5 @@ Java_com_aimessenger_app_NativeLlamaLanguageModel_nativeGenerate(
 
     llama_free(ctx);
     llama_model_free(model);
-    llama_backend_free();
     return env->NewStringUTF(output.c_str());
 }
