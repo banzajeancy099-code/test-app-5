@@ -48,6 +48,9 @@ interface MemoryDao {
     @Query("SELECT * FROM messages WHERE contactId = :contactId ORDER BY timestamp DESC LIMIT :limit")
     suspend fun getRecentMessages(contactId: String, limit: Int): List<StoredMessage>
 
+    @Query("SELECT * FROM messages WHERE contactId = :contactId ORDER BY timestamp DESC LIMIT :limit")
+    suspend fun getHistoryPage(contactId: String, limit: Int): List<StoredMessage>
+
     @Query("""
         SELECT * FROM messages
         WHERE contactId = :contactId AND body LIKE '%' || :term || '%'
