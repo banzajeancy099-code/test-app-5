@@ -93,7 +93,7 @@ fun AIMessengerApp(context: Context) {
 
     suspend fun refresh(contact: Contact) {
         db.memoryDao().markIncomingRead(contact.id)
-        messages = memory.fullHistory(contact.id).map { row ->
+        messages = memory.recentHistory(contact.id, limit = 100).map { row ->
             ChatMessage(row.id, row.body, row.fromUser,
                 SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(row.timestamp)),
                 row.deliveryState == "READ" || !row.fromUser)
