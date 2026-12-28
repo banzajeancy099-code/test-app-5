@@ -43,8 +43,8 @@ class CharacterMemory(private val dao: MemoryDao) {
     private suspend fun extractMemories(contactId: String, message: StoredMessage) {
         val raw = message.body.trim()
         val rules = listOf(
-            Pair(Regex("(?iu)^j'aime\\s+(?:bien\\s+)?(.{2,100})[.!?]*$"), Pair("préférence_positive", 4)),
-            Pair(Regex("(?iu)^je\\s+n'aime\\s+pas\\s+(.{2,100})[.!?]*$"), Pair("préférence_négative", 4)),
+            Pair(Regex("(?iu)^j'aime\\s+(?:bien\\s+)?(.{2,100})[.!?]*$"), Pair("préférence", 4)),
+            Pair(Regex("(?iu)^je\\s+n'aime\\s+pas\\s+(.{2,100})[.!?]*$"), Pair("préférence", 4)),
             Pair(Regex("(?iu)^je\\s+préfère\\s+(.{2,100})[.!?]*$"), Pair("préférence", 4)),
             Pair(Regex("(?iu)^je\\s+m'appelle\\s+([\\p{L}][\\p{L} '-]{1,50})[.!?]*$"), Pair("identité_prénom", 5))
         )
