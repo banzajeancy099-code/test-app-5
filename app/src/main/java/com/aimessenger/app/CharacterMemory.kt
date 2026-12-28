@@ -1,31 +1,66 @@
 package com.aimessenger.app
 
+import java.text.Normalizer
 import java.util.Locale
 import java.util.UUID
 
-/** Keeps the complete transcript on disk and recalls only relevant pieces for inference. */
+/** Full transcript on disk + durable per-character memories + selective historical recall. */
 class CharacterMemory(private val dao: MemoryDao) {
     suspend fun record(contactId: String, text: String, fromUser: Boolean, timestamp: Long = System.currentTimeMillis()): StoredMessage {
         val row = StoredMessage(UUID.randomUUID().toString(), contactId, text, fromUser, timestamp)
         dao.insertMessage(row)
+        if (fromUser) extractMemories(contactId, row)
         return row
     }
 
     suspend fun fullHistory(contactId: String): List<StoredMessage> = dao.getFullTranscript(contactId)
     suspend fun recentHistory(contactId: String, limit: Int = 100): List<StoredMessage> =
-        dao.getHistoryPage(contactId, limit.coerceIn(1, 200)).asReversed()
+        dao.getHistoryPage(contactId, limit.coerceIn(1, 200))
+    suspend fun longTermMemoryCount(contactId: String): Int = dao.longTermMemoryCount(contactId)
 
-    /** Store an explicit durable memory; entries are never automatically pruned. */
+    /** Latest explicit statement revises an active memory while preserving its old version. */
     suspend fun remember(contactId: String, category: String, content: String, keywords: String = "",
                          sourceMessageId: String? = null, importance: Int = 3, confidence: Float = 1f) {
         require(category.isNotBlank() && content.isNotBlank())
+        val normalizedKey = normalize(keywords)
         val now = System.currentTimeMillis()
-        dao.saveLongTermMemory(LongTermMemory(UUID.randomUUID().toString(), contactId,
-            category.trim().take(60), content.trim().take(2000), keywords.trim().take(500),
-            sourceMessageId, importance.coerceIn(1, 5), confidence.coerceIn(0f, 1f), now, now))
+        val previous = if (normalizedKey.isNotBlank())
+            dao.activeMemoriesInCategory(contactId, category).firstOrNull { normalize(it.keywords) == normalizedKey }
+        else null
+        if (previous != null && normalize(previous.content) == normalize(content)) return
+        if (previous != null) dao.supersedeMemory(contactId, previous.id, now)
+        dao.saveLongTermMemory(LongTermMemory(
+            id = UUID.randomUUID().toString(), contactId = contactId, category = category.trim().take(60),
+            content = content.trim().take(2000), keywords = keywords.trim().take(500),
+            sourceMessageId = sourceMessageId, importance = importance.coerceIn(1, 5),
+            confidence = confidence.coerceIn(0f, 1f), createdAt = now, updatedAt = now,
+            supersedesId = previous?.id
+        ))
     }
 
-    suspend fun longTermMemoryCount(contactId: String): Int = dao.longTermMemoryCount(contactId)
+    /** Conservative extraction: only explicit first-person preferences and self-introduction. */
+    private suspend fun extractMemories(contactId: String, message: StoredMessage) {
+        val raw = message.body.trim()
+        val rules = listOf(
+            Pair(Regex("(?iu)^j'aime\\s+(?:bien\\s+)?(.{2,100})[.!?]*$"), Pair("préférence_positive", 4)),
+            Pair(Regex("(?iu)^je\\s+n'aime\\s+pas\\s+(.{2,100})[.!?]*$"), Pair("préférence_négative", 4)),
+            Pair(Regex("(?iu)^je\\s+préfère\\s+(.{2,100})[.!?]*$"), Pair("préférence", 4)),
+            Pair(Regex("(?iu)^je\\s+m'appelle\\s+([\\p{L}][\\p{L} '-]{1,50})[.!?]*$"), Pair("identité_prénom", 5))
+        )
+        for ((regex, meta) in rules) {
+            val match = regex.find(raw) ?: continue
+            val value = match.groupValues[1].trim().trimEnd('.', '!', '?', ',')
+            if (value.length !in 2..100) continue
+            val key = if (meta.first.startsWith("préférence"))
+                value.lowercase(Locale.ROOT).replace(Regex("[^\\p{L}\\p{N} ]"), "").take(80)
+            else "prénom"
+            remember(contactId, meta.first, raw, key, message.id, meta.second, 0.88f)
+        }
+    }
+
+    private fun normalize(value: String): String =
+        Normalizer.normalize(value.lowercase(Locale.ROOT), Normalizer.Form.NFD)
+            .replace(Regex("\\p{Mn}+"), "").replace(Regex("[^\\p{L}\\p{N}]+"), " ").trim()
 
     suspend fun buildContext(contactId: String, currentUserMessage: String,
         recentLimit: Int = LowRamProfile.RECENT_MESSAGES,
@@ -38,42 +73,48 @@ class CharacterMemory(private val dao: MemoryDao) {
 
         val memories = LinkedHashMap<String, LongTermMemory>()
         for (term in terms) dao.searchLongTermMemories(contactId, term, 8).forEach { memories[it.id] = it }
-        dao.getCoreMemories(contactId, 20).forEach { memories.putIfAbsent(it.id, it) }
-        val selectedMemories = memories.values.sortedWith(
-            compareByDescending<LongTermMemory> { it.importance }.thenByDescending { it.updatedAt }).take(24)
-        if (selectedMemories.isNotEmpty()) dao.markMemoriesAccessed(contactId, selectedMemories.map { it.id })
+        dao.getCoreMemories(contactId, 24).forEach { memories.putIfAbsent(it.id, it) }
+        val selected = memories.values.sortedWith(
+            compareByDescending<LongTermMemory> { it.importance }.thenByDescending { it.updatedAt }).take(30)
+        if (selected.isNotEmpty()) dao.markMemoriesAccessed(contactId, selected.map { it.id })
 
-        val matches = LinkedHashMap<String, StoredMessage>()
-        for (term in terms) dao.searchMessages(contactId, term, 4).forEach { matches[it.id] = it }
-        val recent = dao.getRecentMessages(contactId, recentLimit.coerceIn(1, 20))
-        val recentIds = recent.mapTo(HashSet()) { it.id }
-        val relevant = matches.values.filterNot { it.id in recentIds }
-            .sortedByDescending { it.timestamp }.take(relevantLimit.coerceIn(0, 12))
-
-        fun clean(value: String) = value.replace(Regex("\\s+"), " ").trim()
-        fun render(m: StoredMessage): String {
-            val who = if (m.fromUser) "Utilisateur" else profile?.displayName ?: "Personnage"
-            return "[$who | ${m.timestamp}] ${clean(m.body)}"
+        val oldMessages = LinkedHashMap<String, StoredMessage>()
+        if (terms.isNotEmpty()) {
+            val matchQuery = terms.joinToString(" OR ") { "\"" + it + "\"" }
+            try {
+                dao.searchMessagesFullText(contactId, matchQuery, 30).forEach { oldMessages[it.id] = it }
+            } catch (_: Exception) {
+                for (term in terms) dao.searchMessages(contactId, term, 6).forEach { oldMessages[it.id] = it }
+            }
         }
+        val recent = dao.getRecentMessages(contactId, recentLimit.coerceIn(1, 30))
+        val recentIds = recent.mapTo(HashSet()) { it.id }
+        val relevant = oldMessages.values.filterNot { it.id in recentIds }
+            .sortedByDescending { it.timestamp }.take(relevantLimit.coerceIn(0, 20))
 
+        fun render(m: StoredMessage): String {
+            val who = if (m.fromUser) "Utilisateur" else (profile?.displayName ?: "Personnage")
+            return "[" + who + " | " + m.timestamp + "] " + m.body.replace(Regex("\\s+"), " ").take(900)
+        }
         val identity = buildString {
-            appendLine("IDENTITÉ: ${profile?.displayName ?: "Personnage"}")
-            appendLine("PERSONNALITÉ: ${profile?.personality.orEmpty()}")
-            appendLine("RELATION: ${profile?.relationshipNotes.orEmpty()}")
+            appendLine("IDENTITÉ: " + (profile?.displayName ?: "Personnage"))
+            appendLine("PERSONNALITÉ: " + (profile?.personality.orEmpty()))
+            appendLine("RELATION: " + (profile?.relationshipNotes.orEmpty()))
         }
         val durable = buildString {
-            facts.forEach { appendLine("FAIT ÉPINGLÉ: ${it.fact}") }
-            selectedMemories.forEach {
-                appendLine("SOUVENIR [${it.category}; importance ${it.importance}]: ${it.content}")
+            facts.forEach { appendLine("FAIT ÉPINGLÉ: " + it.fact) }
+            selected.forEach {
+                appendLine("SOUVENIR ACTUEL [" + it.category + "; importance " + it.importance +
+                    "; confiance " + it.confidence + "]: " + it.content)
             }
+            appendLine("Les versions remplacées restent archivées et ne sont plus nécessairement actuelles.")
         }
         val old = relevant.sortedBy { it.timestamp }.joinToString("\n") { render(it) }
         val latest = recent.asReversed().joinToString("\n") { render(it) }
-        // Preserve identity and durable memories first; older dialogue yields space first.
         val fixed = (identity + durable).take(maxChars)
         val remaining = (maxChars - fixed.length).coerceAtLeast(0)
         val dialogue = listOf(old, latest).filter { it.isNotBlank() }.joinToString("\n")
-        return if (remaining == 0) fixed else fixed + "\\n" + dialogue.take(remaining)
+        return if (remaining == 0) fixed else fixed + "\n" + dialogue.take(remaining)
     }
 
     suspend fun saveProfile(profile: CharacterProfile) = dao.saveProfile(profile)
