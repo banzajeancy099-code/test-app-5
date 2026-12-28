@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22.1)
-project(ai_messenger_llama)
+project(ai_messenger_llama C CXX)
 
 include(FetchContent)
 set(GGML_NATIVE OFF CACHE BOOL "" FORCE)
