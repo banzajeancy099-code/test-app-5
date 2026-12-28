@@ -22,8 +22,8 @@ class LocalConversationEngine(
     suspend fun sendUserMessage(contactId: String, text: String,
                                 mood: CharacterMood): ConversationReply {
         require(text.isNotBlank()) { "Le message ne peut pas être vide." }
-        memory.record(contactId, text.trim(), true)
         val context = memory.buildContext(contactId, text)
+        memory.record(contactId, text.trim(), true)
         val prompt = """
             Tu es un personnage fictif dans une messagerie hors ligne.
             Réponds en français naturel, selon ta personnalité et les souvenirs fournis.
@@ -36,7 +36,7 @@ class LocalConversationEngine(
             Réponds uniquement avec le message.
         """.trimIndent()
         val generated = model.isModelReady()
-        val reply = if (generated) model.generate(prompt).trim()
+        val reply = if (generated) model.generate(prompt, maxTokens = 256).trim()
             .ifBlank { fallback(text, mood) } else fallback(text, mood)
         memory.record(contactId, reply, false)
         return ConversationReply(reply, updateMood(mood, text), generated)
