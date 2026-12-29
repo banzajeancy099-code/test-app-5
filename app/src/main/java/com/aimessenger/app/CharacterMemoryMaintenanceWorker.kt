@@ -8,7 +8,7 @@ import kotlinx.coroutines.withContext
 import org.json.JSONArray
 
 /**
- * Very small offline backfill: at most 8 historical user messages per character
+ * Very small offline backfill: at most 16 historical user messages per character
  * per run. It never loads or invokes the GGUF model.
  */
 class CharacterMemoryMaintenanceWorker(
@@ -31,7 +31,7 @@ class CharacterMemoryMaintenanceWorker(
                 val cursor = prefs.getString(cursorKey, "")?.split("|", limit = 2)
                 val afterTimestamp = cursor?.getOrNull(0)?.toLongOrNull() ?: 0L
                 val afterId = cursor?.getOrNull(1).orEmpty()
-                val batch = dao.getUserMessagesAfter(contactId, afterTimestamp, afterId, 8)
+                val batch = dao.getUserMessagesAfter(contactId, afterTimestamp, afterId, 16)
 
                 for (message in batch) {
                     if (isStopped) return@withContext Result.retry()
