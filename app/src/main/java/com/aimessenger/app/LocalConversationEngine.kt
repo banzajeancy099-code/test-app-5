@@ -1,5 +1,6 @@
 package com.aimessenger.app
 
+import com.aimessenger.kle.KleEngine
 import java.util.concurrent.ConcurrentHashMap
 
 interface LocalLanguageModel {
@@ -19,7 +20,8 @@ data class ConversationReply(val text: String, val mood: CharacterMood, val mode
 class LocalConversationEngine(
     private val memory: CharacterMemory,
     private val model: LocalLanguageModel,
-    private val orchestrator: ConversationOrchestrator = ConversationOrchestrator()
+    private val orchestrator: ConversationOrchestrator = ConversationOrchestrator(),
+    private val kle: KleEngine? = null
 ) {
     private val moods = ConcurrentHashMap<String, CharacterMood>()
 
@@ -35,6 +37,11 @@ class LocalConversationEngine(
         val currentMood = moods[contactId] ?: initialMood
         val nextMood = updateMood(currentMood, text)
         val plan = orchestrator.analyze(text, nextMood)
+        // KLE learns locally under this character ID. A failure never blocks messaging.
+        val kleAnalysis = runCatching {
+            kle?.learn(text.trim(), characterId = contactId, source = "user_message")
+            kle?.analyze(text.trim(), characterId = contactId)
+        }.getOrNull()
         memory.record(contactId, text.trim(), true)
 
         var generated = false
@@ -60,6 +67,12 @@ class LocalConversationEngine(
                         ATTITUDE CONSEILLÉE: ${plan.attitude}
                         ÉTAT ÉMOTIONNEL: affection=${nextMood.affection}, irritation=${nextMood.irritation},
                         tristesse=${nextMood.sadness}, énergie=${nextMood.energy}.
+                        SIGNAUX DU MOTEUR LEXICAL LOCAL (indices, pas des faits vérifiés):
+                        ${kleAnalysis?.let { analysis ->
+                            "langue=${analysis.languageHint}; intention=${analysis.detectedIntent}; " +
+                            "mots connus=${analysis.tokens.filter { it.frequency > 0 }.take(12).joinToString { it.value }}; " +
+                            "associations=${analysis.concepts.take(8).joinToString { it.label }}"
+                        } ?: "indisponibles"}
                         MÉMOIRE ET HISTORIQUE:
                         $context
                         MESSAGE ACTUEL:
