@@ -39,6 +39,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.UUID
+import com.aimessenger.kle.KleEngine
 
 data class Contact(
     val id: String,
@@ -71,7 +72,9 @@ fun AIMessengerApp(context: Context) {
     val memory = remember { CharacterMemory(db.memoryDao()) }
     val modelStore = remember { GgufModelStore(context) }
     val localModel = remember { NativeLlamaLanguageModel(modelStore) }
-    val engine = remember { LocalConversationEngine(memory, localModel) }
+    val kleEngine = remember { KleEngine(context) }
+    DisposableEffect(kleEngine) { onDispose { kleEngine.close() } }
+    val engine = remember { LocalConversationEngine(memory, localModel, kle = kleEngine) }
     val scope = rememberCoroutineScope()
     var modelStatus by remember { mutableStateOf(modelStore.modelSizeLabel() + if (localModel.isModelReady()) " · moteur prêt" else "") }
     var modelImporting by remember { mutableStateOf(false) }
