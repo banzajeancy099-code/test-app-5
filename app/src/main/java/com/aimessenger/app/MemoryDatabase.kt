@@ -51,6 +51,7 @@ interface MemoryDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun insertMessages(messages: List<StoredMessage>)
     @Query("SELECT * FROM messages WHERE contactId = :contactId ORDER BY timestamp ASC") suspend fun getFullTranscript(contactId: String): List<StoredMessage>
     @Query("SELECT * FROM messages WHERE contactId = :contactId ORDER BY timestamp DESC LIMIT :limit") suspend fun getRecentMessages(contactId: String, limit: Int): List<StoredMessage>
+    @Query("SELECT * FROM messages WHERE contactId = :contactId AND fromUser = 1 AND (timestamp > :afterTimestamp OR (timestamp = :afterTimestamp AND id > :afterId)) ORDER BY timestamp ASC, id ASC LIMIT :limit") suspend fun getUserMessagesAfter(contactId: String, afterTimestamp: Long, afterId: String, limit: Int): List<StoredMessage>
     @Query("SELECT * FROM messages WHERE contactId = :contactId ORDER BY timestamp DESC LIMIT :limit") suspend fun getHistoryPage(contactId: String, limit: Int): List<StoredMessage>
     @Query("SELECT * FROM messages WHERE contactId = :contactId AND body LIKE '%' || :term || '%' ORDER BY timestamp DESC LIMIT :limit") suspend fun searchMessages(contactId: String, term: String, limit: Int): List<StoredMessage>
     @Query("SELECT m.* FROM messages m JOIN messages_fts ON m.rowid = messages_fts.docid WHERE messages_fts MATCH :matchQuery AND messages_fts.contactId = :contactId ORDER BY m.timestamp DESC LIMIT :limit") suspend fun searchMessagesFullText(contactId: String, matchQuery: String, limit: Int): List<StoredMessage>
