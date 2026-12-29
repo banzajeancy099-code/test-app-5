@@ -4,7 +4,7 @@ package com.aimessenger.app
  * Lightweight pre-inference decision engine. This component is deliberately
  * rule-based so it can inspect intent and emotion without loading another LLM.
  */
-internal data class OrchestrationPlan(
+data class OrchestrationPlan(
     val intent: String,
     val emotion: String,
     val attitude: String,
@@ -14,12 +14,12 @@ internal data class OrchestrationPlan(
     val directReply: String? = null
 )
 
-internal class ConversationOrchestrator {
+class ConversationOrchestrator {
     fun analyze(text: String, mood: CharacterMood): OrchestrationPlan {
         val clean = text.trim()
         val lower = clean.lowercase()
         val greeting = Regex(
-            "^(bonjour|bonsoir|salut|coucou|hello|hey|bonne nuit|yo)(\\\\s+(papa|maman|mon cœur|ma chérie|chéri|ça va)?)*[.!?❤️😊🥰]*$",
+            "^(bonjour|bonsoir|salut|coucou|hello|hey|bonne nuit|yo)(\\s+(papa|maman|mon cœur|ma chérie|chéri|ça va)?)*[.!?❤️😊🥰]*$",
             RegexOption.IGNORE_CASE
         ).matches(clean)
 
@@ -43,21 +43,21 @@ internal class ConversationOrchestrator {
 
         if (greeting) {
             val reply = when {
-                lower.startsWith("bonjour") -> "Bonjour papa 😊 Ça me fait plaisir de te retrouver !"
-                lower.startsWith("bonsoir") -> "Bonsoir papa ❤️ Ça me fait plaisir de te retrouver."
-                lower.startsWith("bonne nuit") -> "Bonne nuit papa ❤️ Repose-toi bien."
-                lower.startsWith("salut") || lower.startsWith("coucou") -> "Coucou papa 😊 Comment tu vas ?"
-                else -> "Hey papa 😊 Comment tu vas ?"
+                lower.startsWith("bonjour") -> "Bonjour 😊 Ça me fait plaisir de te retrouver !"
+                lower.startsWith("bonsoir") -> "Bonsoir ❤️ Ça me fait plaisir de te retrouver."
+                lower.startsWith("bonne nuit") -> "Bonne nuit ❤️ Repose-toi bien."
+                lower.startsWith("salut") || lower.startsWith("coucou") -> "Coucou 😊 Comment tu vas ?"
+                else -> "Hey 😊 Comment tu vas ?"
             }
             return OrchestrationPlan("salutation", emotion, attitude, false, 0, 0, reply)
         }
 
         if (lower.trim(' ', '.', '!', '?', '❤️') == "merci") {
             return OrchestrationPlan("remerciement", emotion, attitude, false, 0, 0,
-                "Avec plaisir papa ❤️")
+                "Avec plaisir ❤️")
         }
 
-        val words = clean.split(Regex("\\\\s+")).filter { it.isNotBlank() }.size
+        val words = clean.split(Regex("\\s+")).filter { it.isNotBlank() }.size
         val question = clean.contains("?") || lower.startsWith("pourquoi") ||
             lower.startsWith("comment") || lower.startsWith("qu'est-ce")
         val deep = words >= 24 || listOf("souviens", "raconte-moi", "explique", "pourrais-tu", "qu'est-ce que tu penses").any { lower.contains(it) }
