@@ -1,6 +1,8 @@
 package com.aimessenger.app
 
 import com.aimessenger.kle.KleEngine
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.util.concurrent.ConcurrentHashMap
 
 interface LocalLanguageModel {
@@ -39,8 +41,10 @@ class LocalConversationEngine(
         val plan = orchestrator.analyze(text, nextMood)
         // KLE learns locally under this character ID. A failure never blocks messaging.
         val kleAnalysis = runCatching {
-            kle?.learn(text.trim(), characterId = contactId, source = "user_message")
-            kle?.analyze(text.trim(), characterId = contactId)
+            withContext(Dispatchers.IO) {
+                kle?.learn(text.trim(), characterId = contactId, source = "user_message")
+                kle?.analyze(text.trim(), characterId = contactId)
+            }
         }.getOrNull()
         memory.record(contactId, text.trim(), true)
 
