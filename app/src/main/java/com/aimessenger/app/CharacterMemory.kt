@@ -10,7 +10,10 @@ class CharacterMemory(private val dao: MemoryDao) {
         val row = StoredMessage(UUID.randomUUID().toString(), contactId, text, fromUser, timestamp)
         dao.insertMessage(row)
         dao.indexMessage(row.id)
-        if (fromUser) extractMemories(contactId, row)
+        if (fromUser) {
+            learnVocabulary(contactId, text)
+            extractMemories(contactId, row)
+        }
         return row
     }
 
@@ -18,6 +21,28 @@ class CharacterMemory(private val dao: MemoryDao) {
     suspend fun recentHistory(contactId: String, limit: Int = 100): List<StoredMessage> =
         dao.getHistoryPage(contactId, limit.coerceIn(1, 200)).asReversed()
     suspend fun longTermMemoryCount(contactId: String): Int = dao.longTermMemoryCount(contactId)
+
+    /**
+     * Incrementally learns vocabulary for one character. Only a tiny batch of
+     * normalized tokens is held at once; the indexed lexicon remains on disk.
+     */
+    private suspend fun learnVocabulary(contactId: String, text: String) {
+        val stop = setOf("avec", "dans", "pour", "mais", "donc", "alors", "comme", "plus", "moins",
+            "être", "avoir", "faire", "que", "qui", "quoi", "dont", "est", "suis", "sont", "été",
+            "les", "des", "une", "aux", "sur", "par", "pas", "mon", "ton", "son", "mes", "tes",
+            "ses", "nous", "vous", "ils", "elles", "elle", "moi", "toi", "lui", "leur", "ceci",
+            "cela", "cette", "tout", "tous", "très", "bien", "aussi", "encore", "quand", "comment")
+        val tokens = text.lowercase(Locale.ROOT)
+            .split(Regex("[^\\p{L}\\p{N}]+"))
+            .asSequence().map { normalize(it) }
+            .filter { it.length >= 3 && it !in stop }
+            .distinct().take(32).toList()
+        val now = System.currentTimeMillis()
+        // Small sequential writes avoid retaining a large token collection or transaction.
+        for (token in tokens.chunked(8).flatten()) {
+            dao.learnLexiconToken(contactId, token, text.replace(Regex("\\s+"), " ").take(120), now)
+        }
+    }
 
     /** Latest explicit statement revises an active memory while preserving its old version. */
     suspend fun remember(contactId: String, category: String, content: String, keywords: String = "",
@@ -69,6 +94,7 @@ class CharacterMemory(private val dao: MemoryDao) {
         maxChars: Int = LowRamProfile.MAX_PROMPT_CHARS): String {
         val profile = dao.getProfile(contactId)
         val facts = dao.getImportantFacts(contactId, LowRamProfile.IMPORTANT_FACTS)
+        val vocabulary = dao.getCharacterVocabulary(contactId, 24)
         val terms = currentUserMessage.lowercase(Locale.ROOT)
             .split(Regex("[^\\p{L}\\p{N}]+")).filter { it.length >= 3 }.distinct().take(8)
 
@@ -101,6 +127,7 @@ class CharacterMemory(private val dao: MemoryDao) {
             appendLine("IDENTITÉ: " + (profile?.displayName ?: "Personnage"))
             appendLine("PERSONNALITÉ: " + (profile?.personality.orEmpty()))
             appendLine("RELATION: " + (profile?.relationshipNotes.orEmpty()))
+            if (vocabulary.isNotEmpty()) appendLine("VOCABULAIRE HABITUEL DU PERSONNAGE: " + vocabulary.joinToString(", ") { it.token })
         }
         val durable = buildString {
             facts.forEach { appendLine("FAIT ÉPINGLÉ: " + it.fact) }
