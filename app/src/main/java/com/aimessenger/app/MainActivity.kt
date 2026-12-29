@@ -252,6 +252,60 @@ fun AIMessengerApp(context: Context) {
                 }
             }
 
+
+            if (showModelDialog) {
+                AlertDialog(
+                    onDismissRequest = { if (!modelDownloading) showModelDialog = false },
+                    title = { Text("Installer le modèle IA") },
+                    text = {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Text("SmolLM2 360M · GGUF Q4_K_M")
+                            Text("Environ 271 Mo. Le fichier sera conservé dans le stockage privé de l'application. Une fois installé, le modèle pourra répondre hors ligne.")
+                            if (modelDownloading) {
+                                LinearProgressIndicator(
+                                    progress = { modelProgress / 100f },
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                                Text("Téléchargement : $modelProgress %")
+                            }
+                            if (modelError.isNotBlank()) {
+                                Text(modelError, color = MaterialTheme.colorScheme.error)
+                            }
+                            if (modelStore.installedModel() != null) {
+                                Text("Un modèle est déjà installé. Il ne sera remplacé qu'après vérification complète du nouveau fichier.")
+                            }
+                        }
+                    },
+                    confirmButton = {
+                        TextButton(enabled = !modelDownloading, onClick = {
+                            modelDownloading = true
+                            modelProgress = 0
+                            modelError = ""
+                            scope.launch {
+                                try {
+                                    modelStore.downloadRecommended { downloaded, total ->
+                                        modelProgress = if (total > 0L) ((downloaded * 100L) / total).toInt().coerceIn(0, 100) else 0
+                                    }
+                                    modelStatus = modelStore.modelSizeLabel() +
+                                        if (localModel.isModelReady()) " · moteur prêt" else " · runtime natif indisponible"
+                                    modelProgress = 100
+                                    showModelDialog = false
+                                } catch (error: Exception) {
+                                    modelError = error.message ?: "Échec du téléchargement."
+                                } finally {
+                                    modelDownloading = false
+                                }
+                            }
+                        }) { Text(if (modelDownloading) "Téléchargement…" else "Télécharger et installer") }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = { showModelDialog = false }, enabled = !modelDownloading) {
+                            Text("Fermer")
+                        }
+                    }
+                )
+            }
+
             if (creating) {
                 CreateContactDialog(
                     onDismiss = { creating = false },
