@@ -29,13 +29,17 @@ class KleEngine(context:Context,private val limits:KleLimits=KleLimits()):AutoCl
         try {
             tokens.forEach { word ->
                 val v=ContentValues().apply { put("word",word);put("language",lang);put("owner",owner);put("frequency",1);put("updated",now) }
-                db.writableDatabase.insertWithOnConflict("lexicon",null,v,SQLiteDatabase.CONFLICT_IGNORE)
-                db.writableDatabase.execSQL("UPDATE lexicon SET frequency=frequency+1,updated=? WHERE word=? AND language=? AND owner=?",arrayOf(now,word,lang,owner))
+                val inserted=db.writableDatabase.insertWithOnConflict("lexicon",null,v,SQLiteDatabase.CONFLICT_IGNORE)
+                if(inserted == -1L) {
+                    db.writableDatabase.execSQL("UPDATE lexicon SET frequency=frequency+1,updated=? WHERE word=? AND language=? AND owner=?",arrayOf(now,word,lang,owner))
+                }
             }
             tokens.zipWithNext().take(32).forEach{(a,b)->
                 val link=ContentValues().apply{put("source",a);put("target",b);put("language",lang);put("owner",owner);put("weight",0.1);put("updated",now)}
-                db.writableDatabase.insertWithOnConflict("links",null,link,SQLiteDatabase.CONFLICT_IGNORE)
-                db.writableDatabase.execSQL("UPDATE links SET weight=MIN(1.0,weight+0.02),updated=? WHERE source=? AND target=? AND language=? AND owner=?",arrayOf(now,a,b,lang,owner))
+                val inserted=db.writableDatabase.insertWithOnConflict("links",null,link,SQLiteDatabase.CONFLICT_IGNORE)
+                if(inserted == -1L) {
+                    db.writableDatabase.execSQL("UPDATE links SET weight=MIN(1.0,weight+0.02),updated=? WHERE source=? AND target=? AND language=? AND owner=?",arrayOf(now,a,b,lang,owner))
+                }
             }
             val event=ContentValues().apply{put("owner",owner);put("source",source.take(40));put("learned",now);put("tokens",tokens.size)}
             db.writableDatabase.insert("events",null,event)
