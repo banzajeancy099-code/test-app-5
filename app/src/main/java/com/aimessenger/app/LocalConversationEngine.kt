@@ -61,6 +61,11 @@ class LocalConversationEngine(
                         relevantLimit = if (plan.contextChars <= 1200) 2 else LowRamProfile.RELEVANT_OLD_MESSAGES,
                         maxChars = plan.contextChars
                     )
+                    val kleHints = kleAnalysis?.let { analysis ->
+                        "langue=${analysis.languageHint}; intention=${analysis.detectedIntent}; " +
+                            "mots connus=${analysis.tokens.filter { it.frequency > 0 }.take(12).joinToString { it.value }}; " +
+                            "associations=${analysis.concepts.take(8).joinToString { it.label }}"
+                    } ?: "indisponibles"
                     val prompt = """
                         Tu es le personnage fictif de cette conversation, pas un assistant générique.
                         Incarne fidèlement ton identité, ton tempérament, ton histoire et ta relation avec l'utilisateur.
@@ -72,11 +77,7 @@ class LocalConversationEngine(
                         ÉTAT ÉMOTIONNEL: affection=${nextMood.affection}, irritation=${nextMood.irritation},
                         tristesse=${nextMood.sadness}, énergie=${nextMood.energy}.
                         SIGNAUX DU MOTEUR LEXICAL LOCAL (indices, pas des faits vérifiés):
-                        ${kleAnalysis?.let { analysis ->
-                            "langue=${analysis.languageHint}; intention=${analysis.detectedIntent}; " +
-                            "mots connus=${analysis.tokens.filter { it.frequency > 0 }.take(12).joinToString { it.value }}; " +
-                            "associations=${analysis.concepts.take(8).joinToString { it.label }}"
-                        } ?: "indisponibles"}
+                        $kleHints
                         MÉMOIRE ET HISTORIQUE:
                         $context
                         MESSAGE ACTUEL:
