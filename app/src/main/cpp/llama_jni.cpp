@@ -37,8 +37,8 @@ Java_com_aimessenger_app_NativeLlamaLanguageModel_nativeGenerate(
 
     llama_context_params contextParams = llama_context_default_params();
     contextParams.n_ctx = static_cast<uint32_t>(std::max(256, static_cast<int>(contextTokensValue)));
-    contextParams.n_batch = 32;
-    contextParams.n_ubatch = 32;
+    contextParams.n_batch = 16;
+    contextParams.n_ubatch = 16;
     contextParams.n_threads = std::max(1, static_cast<int>(threadsValue));
     contextParams.n_threads_batch = std::max(1, static_cast<int>(threadsValue));
     contextParams.offload_kqv = false;
@@ -95,7 +95,7 @@ Java_com_aimessenger_app_NativeLlamaLanguageModel_nativeGenerate(
         bool failed = false;
         size_t offset = 0;
         while (offset < tokens.size()) {
-            const size_t count = std::min<size_t>(32, tokens.size() - offset);
+            const size_t count = std::min<size_t>(16, tokens.size() - offset);
             llama_batch batch = llama_batch_get_one(tokens.data() + offset, static_cast<int32_t>(count));
             if (llama_decode(ctx, batch) != 0) { failed = true; break; }
             offset += count;
