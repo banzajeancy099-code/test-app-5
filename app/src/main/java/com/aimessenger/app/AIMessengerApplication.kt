@@ -17,7 +17,7 @@ class AIMessengerApplication : Application() {
             .setRequiredNetworkType(NetworkType.NOT_REQUIRED)
             .build()
         val request = PeriodicWorkRequestBuilder<CharacterMemoryMaintenanceWorker>(
-            24, TimeUnit.HOURS
+            6, TimeUnit.HOURS
         ).setConstraints(constraints).build()
         WorkManager.getInstance(this).enqueueUniquePeriodicWork(
             "character-memory-maintenance",
