@@ -4,8 +4,6 @@ import android.content.ContentValues
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
-import java.text.Normalizer
-import java.util.Locale
 
 data class KleToken(val value:String,val normalized:String,val language:String,val frequency:Long,val characterId:String?)
 data class KleConcept(val label:String,val score:Double)
@@ -16,13 +14,10 @@ data class KleLimits(val maxTokensPerMessage:Int=64,val maxRecallEntries:Int=24,
 /** Persistent offline lexical engine. The entire vocabulary is never loaded into RAM. */
 class KleEngine(context:Context,private val limits:KleLimits=KleLimits()):AutoCloseable {
     private val db=KleDatabase(context)
-    private val tokenRegex=Regex("[\\p{L}\\p{N}]+(?:['’][\\p{L}]+)?")
-    private val french=setOf("bonjour","salut","merci","avec","pour","comment","pourquoi","suis","nous")
-    private val english=setOf("hello","thanks","please","with","what","why","are","you")
 
     fun learn(text:String,characterId:String?=null,source:String="conversation"):Int {
         require(text.isNotBlank())
-        val tokens=tokenRegex.findAll(text.lowercase(Locale.ROOT)).map{normalize(it.value)}.filter{it.length>=2}.distinct().take(limits.maxTokensPerMessage).toList()
+        val tokens=KleLanguageRules.tokens(text,limits.maxTokensPerMessage)
         if(tokens.isEmpty())return 0
         val lang=language(tokens);val now=System.currentTimeMillis();val owner=characterId.orEmpty()
         db.writableDatabase.beginTransaction()
@@ -49,7 +44,7 @@ class KleEngine(context:Context,private val limits:KleLimits=KleLimits()):AutoCl
     }
 
     fun analyze(text:String,characterId:String?=null):KleAnalysis {
-        val words=tokenRegex.findAll(text.lowercase(Locale.ROOT)).map{normalize(it.value)}.filter{it.length>=2}.distinct().take(limits.maxTokensPerMessage).toList()
+        val words=KleLanguageRules.tokens(text,limits.maxTokensPerMessage)
         val lang=language(words);val owner=characterId.orEmpty()
         val known=ArrayList<KleToken>();val links=ArrayList<KleConcept>()
         if(words.isNotEmpty()) {
@@ -70,21 +65,16 @@ class KleEngine(context:Context,private val limits:KleLimits=KleLimits()):AutoCl
         else->null
     }
 
+    fun analyzeGrammar(text:String):List<KleGrammarToken> = KleLanguageRules.grammar(text)
+
     fun vocabularyStats(characterId:String?=null):Pair<Long,Long>{
         val owner=characterId.orEmpty()
         fun count(table:String)=db.readableDatabase.rawQuery("SELECT COUNT(*) FROM $table WHERE owner IN ('',?)",arrayOf(owner)).use{if(it.moveToFirst())it.getLong(0)else 0L}
         return count("lexicon") to count("links")
     }
-    private fun normalize(s:String)=Normalizer.normalize(s.lowercase(Locale.ROOT).replace('’','\\''),Normalizer.Form.NFD).replace(Regex("\\p{Mn}+"),"").trim()
-    private fun language(t:List<String>):String{val f=t.count{it in french};val e=t.count{it in english};return when{f>e&&f>0->"fr";e>f&&e>0->"en";else->"und"}}
-    private fun intent(s:String):String{val v=normalize(s);return when{
-        v.matches(Regex("^(bonjour|salut|coucou|hello|hi)( .*)?$"))->"greeting"
-        v.contains("merci")||v.startsWith("thanks")->"gratitude"
-        s.contains("?")||v.startsWith("pourquoi")||v.startsWith("comment")->"question"
-        v.startsWith("je m'appelle")||v.startsWith("mon nom est")->"self_introduction"
-        v.startsWith("j'aime")||v.startsWith("je prefere")->"preference"
-        else->"statement"
-    }}
+    private fun normalize(s:String)=KleLanguageRules.normalize(s)
+    private fun language(t:List<String>)=KleLanguageRules.language(t)
+    private fun intent(s:String)=KleLanguageRules.intent(s)
     override fun close()=db.close()
 }
 
