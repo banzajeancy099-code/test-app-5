@@ -20,6 +20,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Call
+import androidx.compose.material.icons.filled.CloudDownload
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Send
 import androidx.compose.material3.*
@@ -74,6 +75,10 @@ fun AIMessengerApp(context: Context) {
     val scope = rememberCoroutineScope()
     var modelStatus by remember { mutableStateOf(modelStore.modelSizeLabel() + if (localModel.isModelReady()) " · moteur prêt" else "") }
     var modelImporting by remember { mutableStateOf(false) }
+    var showModelDialog by remember { mutableStateOf(false) }
+    var modelDownloading by remember { mutableStateOf(false) }
+    var modelProgress by remember { mutableIntStateOf(0) }
+    var modelError by remember { mutableStateOf("") }
 
     var contacts by remember { mutableStateOf(loadContacts(prefs)) }
     var selected by remember { mutableStateOf<Contact?>(null) }
@@ -140,7 +145,10 @@ fun AIMessengerApp(context: Context) {
                                 }
                             },
                             actions = {
-                                IconButton(onClick = { modelPicker.launch(arrayOf("*/*")) }, enabled = !modelImporting) {
+                                IconButton(onClick = { showModelDialog = true }, enabled = !modelImporting && !modelDownloading) {
+                                    Icon(Icons.Default.CloudDownload, contentDescription = "Télécharger un modèle IA")
+                                }
+                                IconButton(onClick = { modelPicker.launch(arrayOf("*/*")) }, enabled = !modelImporting && !modelDownloading) {
                                     Icon(Icons.Default.FolderOpen, contentDescription = "Importer un modèle GGUF")
                                 }
                                 IconButton(onClick = { creating = true }) {
