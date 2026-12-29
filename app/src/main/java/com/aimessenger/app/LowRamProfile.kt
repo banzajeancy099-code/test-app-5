@@ -5,10 +5,10 @@ package com.aimessenger.app
  * These values are consumed by the native llama.cpp adapter when it is integrated.
  */
 object LowRamProfile {
-    const val CONTEXT_TOKENS = 1024
+    const val CONTEXT_TOKENS = 512
     const val BATCH_TOKENS = 32
     const val MICRO_BATCH_TOKENS = 32
-    const val MAX_OUTPUT_TOKENS = 160
+    const val MAX_OUTPUT_TOKENS = 48
     const val CPU_THREADS = 2
     const val GPU_LAYERS = 0
 
