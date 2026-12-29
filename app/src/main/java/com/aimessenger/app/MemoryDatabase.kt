@@ -28,8 +28,24 @@ data class LongTermMemory(
     val accessCount: Int = 0, val isActive: Boolean = true, val supersedesId: String? = null
 )
 
+@Entity(tableName = "character_lexicon", primaryKeys = ["contactId", "token"], indices = [Index(value = ["contactId", "frequency"]), Index(value = ["contactId", "lastSeen"])])
+data class CharacterLexiconEntry(
+    val contactId: String,
+    val token: String,
+    val frequency: Long = 1,
+    val sampleContext: String = "",
+    val lastSeen: Long = System.currentTimeMillis()
+)
+
 @Dao
 interface MemoryDao {
+    @Query("INSERT INTO character_lexicon(contactId, token, frequency, sampleContext, lastSeen) VALUES(:contactId, :token, 1, :sampleContext, :now) ON CONFLICT(contactId, token) DO UPDATE SET frequency = character_lexicon.frequency + 1, sampleContext = CASE WHEN length(:sampleContext) > 0 THEN :sampleContext ELSE character_lexicon.sampleContext END, lastSeen = :now")
+    suspend fun learnLexiconToken(contactId: String, token: String, sampleContext: String, now: Long)
+    @Query("SELECT * FROM character_lexicon WHERE contactId = :contactId ORDER BY frequency DESC, lastSeen DESC LIMIT :limit")
+    suspend fun getCharacterVocabulary(contactId: String, limit: Int): List<CharacterLexiconEntry>
+    @Query("SELECT COUNT(*) FROM character_lexicon WHERE contactId = :contactId")
+    suspend fun characterVocabularySize(contactId: String): Int
+
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun insertMessage(message: StoredMessage)
     @Query("INSERT OR REPLACE INTO messages_fts(docid, body, contactId) SELECT rowid, body, contactId FROM messages WHERE id = :messageId") suspend fun indexMessage(messageId: String)
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun insertMessages(messages: List<StoredMessage>)
@@ -55,7 +71,7 @@ interface MemoryDao {
     @Query("DELETE FROM messages WHERE contactId = :contactId") suspend fun deleteTranscript(contactId: String)
 }
 
-@Database(entities = [StoredMessage::class, MessageFts::class, CharacterProfile::class, MemoryFact::class, LongTermMemory::class], version = 3, exportSchema = false)
+@Database(entities = [StoredMessage::class, MessageFts::class, CharacterProfile::class, MemoryFact::class, LongTermMemory::class, CharacterLexiconEntry::class], version = 4, exportSchema = false)
 abstract class AIMemoryDatabase : RoomDatabase() {
     abstract fun memoryDao(): MemoryDao
     companion object {
@@ -79,9 +95,16 @@ abstract class AIMemoryDatabase : RoomDatabase() {
                 db.execSQL("CREATE TRIGGER IF NOT EXISTS messages_au AFTER UPDATE OF body, contactId ON messages BEGIN DELETE FROM messages_fts WHERE docid = old.rowid; INSERT INTO messages_fts(docid, body, contactId) VALUES (new.rowid, new.body, new.contactId); END")
             }
         }
+        private val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("CREATE TABLE IF NOT EXISTS character_lexicon (contactId TEXT NOT NULL, token TEXT NOT NULL, frequency INTEGER NOT NULL, sampleContext TEXT NOT NULL, lastSeen INTEGER NOT NULL, PRIMARY KEY(contactId, token))")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_character_lexicon_contactId_frequency ON character_lexicon(contactId, frequency)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_character_lexicon_contactId_lastSeen ON character_lexicon(contactId, lastSeen)")
+            }
+        }
         fun get(context: Context): AIMemoryDatabase = INSTANCE ?: synchronized(this) {
             INSTANCE ?: Room.databaseBuilder(context.applicationContext, AIMemoryDatabase::class.java, "ai_messenger_private_memory.db")
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3).build().also { INSTANCE = it }
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4).build().also { INSTANCE = it }
         }
     }
 }
