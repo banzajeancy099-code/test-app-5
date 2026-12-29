@@ -94,6 +94,12 @@ class LocalConversationEngine(
         }
 
         moods[contactId] = nextMood
+        // Learn the character's own phrasing separately under the same character profile.
+        runCatching {
+            withContext(Dispatchers.IO) {
+                kle?.learn(reply, characterId = contactId, source = "character_reply")
+            }
+        }
         memory.record(contactId, reply, false)
         return ConversationReply(reply, nextMood, generated)
     }
