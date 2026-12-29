@@ -26,6 +26,8 @@ class CharacterMemory(private val dao: MemoryDao) {
      * Incrementally learns vocabulary for one character. Only a tiny batch of
      * normalized tokens is held at once; the indexed lexicon remains on disk.
      */
+    suspend fun learnArchivedMessage(contactId: String, text: String) = learnVocabulary(contactId, text)
+
     private suspend fun learnVocabulary(contactId: String, text: String) {
         val stop = setOf("avec", "dans", "pour", "mais", "donc", "alors", "comme", "plus", "moins",
             "être", "avoir", "faire", "que", "qui", "quoi", "dont", "est", "suis", "sont", "été",
@@ -39,7 +41,7 @@ class CharacterMemory(private val dao: MemoryDao) {
             .distinct().take(32).toList()
         val now = System.currentTimeMillis()
         // Small sequential writes avoid retaining a large token collection or transaction.
-        for (token in tokens.chunked(8).flatten()) {
+        for (token in tokens) {
             dao.learnLexiconToken(contactId, token, text.replace(Regex("\\s+"), " ").take(120), now)
         }
     }
