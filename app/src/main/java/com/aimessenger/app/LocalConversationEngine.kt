@@ -1,5 +1,8 @@
 package com.aimessenger.app
 
+import com.aimessenger.kle.KleEngine
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.util.concurrent.ConcurrentHashMap
 
 interface LocalLanguageModel {
@@ -19,7 +22,8 @@ data class ConversationReply(val text: String, val mood: CharacterMood, val mode
 class LocalConversationEngine(
     private val memory: CharacterMemory,
     private val model: LocalLanguageModel,
-    private val orchestrator: ConversationOrchestrator = ConversationOrchestrator()
+    private val orchestrator: ConversationOrchestrator = ConversationOrchestrator(),
+    private val kle: KleEngine? = null
 ) {
     private val moods = ConcurrentHashMap<String, CharacterMood>()
 
@@ -35,6 +39,13 @@ class LocalConversationEngine(
         val currentMood = moods[contactId] ?: initialMood
         val nextMood = updateMood(currentMood, text)
         val plan = orchestrator.analyze(text, nextMood)
+        // KLE learns locally under this character ID. A failure never blocks messaging.
+        val kleAnalysis = runCatching {
+            withContext(Dispatchers.IO) {
+                kle?.learn(text.trim(), characterId = contactId, source = "user_message")
+                kle?.analyze(text.trim(), characterId = contactId)
+            }
+        }.getOrNull()
         memory.record(contactId, text.trim(), true)
 
         var generated = false
@@ -50,6 +61,11 @@ class LocalConversationEngine(
                         relevantLimit = if (plan.contextChars <= 1200) 2 else LowRamProfile.RELEVANT_OLD_MESSAGES,
                         maxChars = plan.contextChars
                     )
+                    val kleHints = kleAnalysis?.let { analysis ->
+                        "langue=${analysis.languageHint}; intention=${analysis.detectedIntent}; " +
+                            "mots connus=${analysis.tokens.filter { it.frequency > 0 }.take(12).joinToString { it.value }}; " +
+                            "associations=${analysis.concepts.take(8).joinToString { it.label }}"
+                    } ?: "indisponibles"
                     val prompt = """
                         Tu es le personnage fictif de cette conversation, pas un assistant générique.
                         Incarne fidèlement ton identité, ton tempérament, ton histoire et ta relation avec l'utilisateur.
@@ -60,6 +76,8 @@ class LocalConversationEngine(
                         ATTITUDE CONSEILLÉE: ${plan.attitude}
                         ÉTAT ÉMOTIONNEL: affection=${nextMood.affection}, irritation=${nextMood.irritation},
                         tristesse=${nextMood.sadness}, énergie=${nextMood.energy}.
+                        SIGNAUX DU MOTEUR LEXICAL LOCAL (indices, pas des faits vérifiés):
+                        $kleHints
                         MÉMOIRE ET HISTORIQUE:
                         $context
                         MESSAGE ACTUEL:
@@ -76,6 +94,12 @@ class LocalConversationEngine(
         }
 
         moods[contactId] = nextMood
+        // Learn the character's own phrasing separately under the same character profile.
+        runCatching {
+            withContext(Dispatchers.IO) {
+                kle?.learn(reply, characterId = contactId, source = "character_reply")
+            }
+        }
         memory.record(contactId, reply, false)
         return ConversationReply(reply, nextMood, generated)
     }
