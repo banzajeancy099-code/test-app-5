@@ -52,7 +52,7 @@ class ConversationOrchestrator {
             return OrchestrationPlan("salutation", emotion, attitude, false, 0, 0, reply)
         }
 
-        if (lower.trim(' ', '.', '!', '?', '❤️') == "merci") {
+        if (lower.trim().trimEnd('.', '!', '?') == "merci") {
             return OrchestrationPlan("remerciement", emotion, attitude, false, 0, 0,
                 "Avec plaisir ❤️")
         }
